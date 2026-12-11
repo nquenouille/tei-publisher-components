@@ -29,7 +29,7 @@ function _names(item) {
 function _details(item) {
   console.log("ITEM", item)
   let profession = '';
-  if (item.professions.length > 0 && item.professions.map(p => p.name.de) != null) {
+  if (item.professions && item.professions.map(p => p.name.de) != null) {
     profession = item.professions.map(p =>p.name.de).join(', ');
   }
   const dates = [];
@@ -59,6 +59,7 @@ export class FPB_Persons extends Registry {
         fetch(`https://fpb.saw-leipzig.de/api/person/search/?q=${key}`)
         .then((response) => {
           if (response.ok) {
+           
             return response.json();
           }
           return Promise.reject();
@@ -103,50 +104,53 @@ export class FPB_Persons extends Registry {
         }
         return Promise.reject();
       })
-      .then((json) => {
+      .then((json) => {       
+        console.log("JSON IDENTIFIER:", json);
         const output = Object.assign({}, json);
         console.log("JSON", json)
         if (json.name && json.name != null) {
             output.name = json.name;} 
         else {output.name = 'NN'}
-        output.link = json.pid;
-        if (json.birthday && json.birthday != null) {
-          output.birthDate = json.birthday;
+        output.link = json.identifier;
+        if (json.birthDate && json.birthDate != null) {
+          output.birthDate = json.birthDate;
         }
-        if (json.birthplace != null && json.birthplace.name[0].value != null) {
-          output.birthPlace = json.birthplace.name[0].value;
+        const birthPlaceName = json.birthPlace?.name?.find(n => n['@language'] === 'de')?.['@value'];
+        if (birthPlaceName) {
+          output.birthPlace = birthPlaceName;
         }
-        if (json.birthplace != null && json.birthplace.latitude != null) {
-          output.birthLat = json.birthplace.latitude.toString();
+        if (json.birthPlace != null && json.birthPlace.latitude != null) {
+          output.birthLat = json.birthPlace.latitude.toString();
         }
-        if (json.birthplace != null && json.birthplace.longitude != null) {
-          output.birthLng = json.birthplace.longitude.toString();
+        if (json.birthPlace != null && json.birthPlace.longitude != null) {
+          output.birthLng = json.birthPlace.longitude.toString();
         }
-        if (json.deathday && json.deathday != null) {
-          output.deathDate = json.deathday;
+        if (json.deathDate && json.deathDate != null) {
+          output.deathDate = json.deathDate;
         }
-        if (json.deathplace != null && json.deathplace.name[0].value != null) {
-          output.deathPlace = json.deathplace.name[0].value;
+        const deathPlaceName = json.deathPlace?.name?.find(n => n['@language'] === 'de')?.['@value'];
+        if (deathPlaceName) {
+          output.deathPlace = deathPlaceName;
         }
-        if (json.deathplace != null && json.deathplace.latitude != null) {
-          output.deathLat = json.deathplace.latitude.toString();
+        if (json.deathPlace != null && json.deathPlace.latitude != null) {
+          output.deathLat = json.deathPlace.latitude.toString();
         }
-        if (json.deathplace != null && json.deathplace.longitude != null) {
-          output.deathLng = json.deathplace.longitude.toString();
+        if (json.deathPlace != null && json.deathPlace.longitude != null) {
+          output.deathLng = json.deathPlace.longitude.toString();
         }
 
-        const baptismEvent = json.life_event?.find(event => event?.name?.some(n => n['@language'] === 'de' && n.name === 'Taufe'));
+        const baptismEvent = json.lifeEvent?.find(event => event?.name?.some(n => n['@language'] === 'de' && n['@value'] === 'Taufe'));
         if(baptismEvent) {
           output.baptismEvent = baptismEvent;
-          const hasStartDate = !!baptismEvent.start_date;
+          const hasStartDate = !!baptismEvent.startDate;
           const location = baptismEvent.location;
-          const hasLocationName = !!location?.name?.find(n => n['@language'] === 'de')?.value;
-          const hasCoordinates = !!(location?.latitude && location?.longitude);
+          const locationName = !!location?.name?.find(n => n['@language'] === 'de')?.['@value'];
+          const hasCoordinates = location?.latitude != null && location?.longitude != null;
           if(hasStartDate) {
-            output.baptismDate = baptismEvent.start_date;
+            output.baptismDate = baptismEvent.startDate;
           }
-          if(location && hasLocationName) {
-            output.baptismPlace = location.name.find(n => n['@language'] === 'de').value;
+          if(locationName) {
+            output.baptismPlace = locationName;
           }
           if(location && hasCoordinates) {
             output.baptismLat = location.latitude.toString();
@@ -154,36 +158,43 @@ export class FPB_Persons extends Registry {
           }
 
         }
-        const burialEvent = json.life_event?.find(event => event?.name?.some(n => n['@language'] === 'de' && n.name === 'Beerdigung'));
+        const burialEvent = json.lifeEvent?.find(event => event?.name?.some(n => n['@language'] === 'de' && n['@value'] === 'Beerdigung'));
         if(burialEvent) {
           output.burialEvent = burialEvent;
-          const hasStartDate = !!burialEvent.start_date;
+          const hasStartDate = !!burialEvent.startDate;
           const location = burialEvent.location;
-          const hasLocationName = !!location?.name?.find(n => n['@language'] === 'de')?.value;
+          const locationName = !!location?.name?.find(n => n['@language'] === 'de')?.['@value'];
           const hasCoordinates = !!(location?.latitude && location?.longitude);
           if(hasStartDate) {
-            output.burialDate = burialEvent.start_date;
+            output.burialDate = burialEvent.startDate;
           }
-          if(location && hasLocationName) {
-            output.burialPlace = location.name.find(n => n['@language'] === 'de').value;
+          if(locationName) {
+            output.burialPlace = locationName;
           }
           if(location && hasCoordinates) {
             output.burialLat = location.latitude.toString();
             output.burialLng = location.longitude.toString();
           }
         }
-        if(json.profession && json.profession.length > 0) {
-          const germanProfessions = json.profession.map(p => p?.name?.find(n => n['@language'] === 'de')?.name).filter(Boolean);
-          if(json.profession && germanProfessions.length > 0) {
+        if (Array.isArray(json.jobTitle)) {
+          const germanProfessions = json.jobTitle.map(p => p?.name?.find(n => n['@language'] === 'de')?.['@value']).filter(Boolean);
+          if (germanProfessions.length > 0) {
             output.professionOrOccupation = germanProfessions;
           }
         }
-        if (json.bdid && json.bdid != null) {
-          output.bdid = json.bdid;
+        if (json.sameAs && Array.isArray(json.sameAs)) {
+            const gnd = json.sameAs.find(url => url.includes("d-nb.info/gnd/"));
+            const bdid = json.sameAs.find(url => url.includes("bach-digital.de/"));
+            console.log("GND", gnd)
+            if (gnd) {
+                output.gnd = gnd;
+            }
+
+            if (bdid) {
+                output.bdid = bdid;
+            }
         }
-        if (json.gnd && json.gnd != null) {
-          output.gnd = json.gnd.value;
-        }
+        console.log("OUTPUT", output.id)
         return output;
       })
       .catch(() => Promise.reject());
@@ -196,6 +207,7 @@ export class FPB_Persons extends Registry {
     return new Promise((resolve, reject) => {
       this.getRecord(key)
       .then((json) => {   
+        console.log("RECORD", json);
         let info = this.infoPerson(json);
         let name = '';
         if (json.name != null) {
@@ -204,13 +216,14 @@ export class FPB_Persons extends Registry {
         else name = 'NN';
         const out = `
           <h3 class="label">
-            <a href="https://fpb.saw-leipzig.de/${encodeURIComponent(json.pid)}" target="_blank"> ${name} </a>
+            <a href="https://fpb.saw-leipzig.de/${encodeURIComponent(json.identifier)}" target="_blank"> ${name} </a>
           </h3>
           ${info}
         `;
         container.innerHTML = out;
+        console.log("ID", this._prefix ? `${this._prefix}-${json.identifier}` : json.identifier);
         resolve({
-          id: this._prefix ? `${this._prefix}-${json.pid}` : json.pid,
+          id: this._prefix ? `${this._prefix}-${json.identifier}` : json.identifier,
           strings: [name]
         });
       })
@@ -220,9 +233,9 @@ export class FPB_Persons extends Registry {
 
   infoPerson(json) {
     console.log("JSON_INFO", json)
-    const professionOrOccupation = json.profession && json.profession.length > 0 ? json.profession.map(p => p?.name?.find(n => n['@language'] === 'de')?.name) : [];
-    const birthDate = json.birthday != null ? '*'.concat(json.birthday) : '';
-    const deathDate = json.deathday != null ? '✝'.concat(json.deathday) : '';
+    const professionOrOccupation = json.jobTitle ? json.jobTitle.map(p => p?.name?.find(n => n['@language'] === 'de')?.['@value']).filter(Boolean) : [];
+    const birthDate = json.birthDate != null ? '*'.concat(json.birthDate) : '';
+    const deathDate = json.deathDate != null ? '✝'.concat(json.deathDate) : '';
     return `<p>${birthDate} ${deathDate}</p>
       <p>${professionOrOccupation.join(' ')}</p>`;
   }

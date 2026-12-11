@@ -30,7 +30,7 @@ export class FPB_Places extends Registry {
   query(key) {
     const results = [];
     return new Promise((resolve) => {
-        fetch(`https://fpb.saw-leipzig.de/api/places/place/search/?q=${key}`)
+        fetch(`https://fpb.saw-leipzig.de/api/places/search/?q=${key}`)
         .then((response) => {
           if (response.ok) {
             return response.json();
@@ -38,6 +38,7 @@ export class FPB_Places extends Registry {
           return Promise.reject();
         })
         .then((json) => {
+            console.log("QUERYJSON", json);
             json.places.forEach((item) => {    
             const result = {
                 register: this._register,
@@ -45,7 +46,7 @@ export class FPB_Places extends Registry {
                 label: item.name.de,
                 link: `https://fpb.saw-leipzig.de/${encodeURIComponent(item.pid)}/json-ld/`,
                 details: _details(item),
-                strings: item.name.de,
+                strings: [item.name.de],
                 provider: 'FPB_Places'
             };
             results.push(result);
@@ -66,6 +67,7 @@ export class FPB_Places extends Registry {
    */
   async getRecord(key) {
     const id = this._prefix ? key.substring(this._prefix.length + 1) : key;
+    console.log("ID", id);
     return fetch(`https://fpb.saw-leipzig.de/${encodeURIComponent(id)}/json-ld/`)
       .then((response) => {
         if (response.ok) {
@@ -75,8 +77,9 @@ export class FPB_Places extends Registry {
       })
       .then((json) => {
         const output = Object.assign({}, json);
-        output.name = json.name[0].value;
-        output.link = json.pid;
+        const placeName = json.name.find(n => n['@language'] === 'de')?.['@value'];
+        output.name = placeName;
+        output.link = json.identifier;
         if (json.latitude) {
           output.lat = json.latitude.toString();
         }
@@ -86,15 +89,20 @@ export class FPB_Places extends Registry {
         if (json.geonames) {
           output.geonames = json.geonames.toString();
         }
-        if (json.gnd && json.gnd != null) {
-            output.gnd = json.gnd;
-        }
+       if (json.sameAs) {
+          const sameAs = Array.isArray(json.sameAs) ? json.sameAs : [json.sameAs];
+          const gnd = sameAs.find(url => typeof url === 'string' && url.includes('d-nb.info/gnd/'));
+          if (gnd) {
+              output.gnd = gnd;
+          }
+      }
+        console.log('PLACE OUTPUT', output);
         return output;
       })
       .catch(() => Promise.reject());
   }
 
-  info(key, container) {
+   info(key, container) {
     if (!key) {
       return Promise.resolve();
     }
@@ -104,14 +112,14 @@ export class FPB_Places extends Registry {
         let info = this.infoPlace(json);
         const out = `
           <h3 class="label">
-            <a href="https://fpb.saw-leipzig.de/${encodeURIComponent(json.pid)}" target="_blank"> ${json.name} </a>
+            <a href="https://fpb.saw-leipzig.de/${encodeURIComponent(json.identifier)}" target="_blank"> ${json.name} </a>
           </h3>
           ${info}
         `;
         container.innerHTML = out;
         resolve({
-          id: this._prefix ? `${this._prefix}-${json.pid}` : json.pid,
-          strings: json.name[0].value
+          id: this._prefix ? `${this._prefix}-${json.identifier}` : json.identifier,
+          strings: [json.name]
         });
       })
       .catch(() => reject());
@@ -119,6 +127,7 @@ export class FPB_Places extends Registry {
   }
 
   infoPlace(json) {
+    console.log("JSONINFO", json);
     let lat = json.latitude ? json.latitude.toString() : '';
     let lng = json.longitude ? json.longitude.toString() : '';
     if (lat.startsWith('-')) {
